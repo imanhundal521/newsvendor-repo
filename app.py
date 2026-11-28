@@ -6,36 +6,57 @@ import streamlit as st
 
 import sim
 
-st.set_page_config(page_title="Christmas Tree Order Simulator", page_icon="🎄", layout="wide")
+st.set_page_config(page_title="Order Simulator", page_icon="🎄", layout="wide")
 
-st.title("Christmas Tree Order Simulator")
-st.caption("How many trees should the lot order before the season starts? "
-           "Anything left after Christmas gets sold cheap for mulch.")
+# ---- scenario picker ----
+# the widget keys include the scenario name, so switching scenarios
+# resets everything to that scenario's defaults
+scenario = st.sidebar.selectbox("Scenario", list(sim.SCENARIOS.keys()))
+s = sim.SCENARIOS[scenario]
+item = s["item"]
+
+st.title(s["title"])
+st.caption(s["subtitle"])
+
+# starting values for the demand inputs - use the scenario's numbers if it has them,
+# otherwise make something reasonable up from its Q
+base = s["Q"]
+defaults = {"mean": float(base), "sd": base * 0.25, "low": base * 0.5,
+            "mode": float(base), "high": base * 1.5}
+defaults.update(s["params"])
 
 # ---- sidebar inputs ----
-st.sidebar.header("Costs and prices (per tree)")
-cost = st.sidebar.number_input("Cost from the tree farm", min_value=0.0, value=2.0, step=0.1)
-price = st.sidebar.number_input("Selling price", min_value=0.0, value=5.0, step=0.1)
-salvage = st.sidebar.number_input("Salvage value (leftover trees)", min_value=0.0, value=0.5, step=0.1)
-Q = st.sidebar.number_input("Trees to order (Q)", min_value=0, value=100, step=1)
+st.sidebar.header(f"Costs and prices (per {item[:-1]})")
+cost = st.sidebar.number_input("Unit cost", min_value=0.0, value=s["cost"], step=0.1,
+                               key=f"cost_{scenario}")
+price = st.sidebar.number_input("Selling price", min_value=0.0, value=s["price"], step=0.1,
+                                key=f"price_{scenario}")
+salvage = st.sidebar.number_input(f"Salvage value (leftover {item})", min_value=0.0,
+                                  value=s["salvage"], step=0.1, key=f"salvage_{scenario}")
+Q = st.sidebar.number_input(f"{item.capitalize()} to order (Q)", min_value=0, value=s["Q"],
+                            step=1, key=f"Q_{scenario}")
 
-st.sidebar.header("Tree demand")
-dist = st.sidebar.selectbox("Distribution", ["Normal", "Uniform", "Poisson", "Triangular"])
+st.sidebar.header("Demand")
+dist_options = ["Normal", "Uniform", "Poisson", "Triangular"]
+dist = st.sidebar.selectbox("Distribution", dist_options, index=dist_options.index(s["dist"]),
+                            key=f"dist_{scenario}")
 if dist == "Normal":
-    mean = st.sidebar.number_input("Mean", value=100.0)
-    sd = st.sidebar.number_input("Standard deviation", min_value=0.0, value=25.0)
+    mean = st.sidebar.number_input("Mean", value=defaults["mean"], key=f"mean_{scenario}")
+    sd = st.sidebar.number_input("Standard deviation", min_value=0.0, value=defaults["sd"],
+                                 key=f"sd_{scenario}")
     params = {"mean": mean, "sd": sd}
 elif dist == "Uniform":
-    low = st.sidebar.number_input("Low", min_value=0.0, value=50.0)
-    high = st.sidebar.number_input("High", min_value=0.0, value=150.0)
+    low = st.sidebar.number_input("Low", min_value=0.0, value=defaults["low"], key=f"low_{scenario}")
+    high = st.sidebar.number_input("High", min_value=0.0, value=defaults["high"], key=f"high_{scenario}")
     params = {"low": low, "high": high}
 elif dist == "Poisson":
-    mean = st.sidebar.number_input("Mean", min_value=0.1, value=100.0)
+    mean = st.sidebar.number_input("Mean", min_value=0.1, value=defaults["mean"], key=f"mean_{scenario}")
     params = {"mean": mean}
 elif dist == "Triangular":
-    low = st.sidebar.number_input("Low", min_value=0.0, value=50.0)
-    mode = st.sidebar.number_input("Most likely (mode)", min_value=0.0, value=90.0)
-    high = st.sidebar.number_input("High", min_value=0.0, value=150.0)
+    low = st.sidebar.number_input("Low", min_value=0.0, value=defaults["low"], key=f"low_{scenario}")
+    mode = st.sidebar.number_input("Most likely (mode)", min_value=0.0, value=defaults["mode"],
+                                   key=f"mode_{scenario}")
+    high = st.sidebar.number_input("High", min_value=0.0, value=defaults["high"], key=f"high_{scenario}")
     params = {"low": low, "mode": mode, "high": high}
 
 st.sidebar.header("Simulation")
@@ -81,16 +102,16 @@ sim_best_profit = curve[best_index]
 col1, col2, col3, col4 = st.columns(4)
 col1.metric("Expected profit at your Q", f"${expected_profit:,.2f}",
             help=f"95% CI: ${ci_low:,.2f} to ${ci_high:,.2f}")
-col2.metric("Best Q (simulated)", f"{sim_best_q} trees",
+col2.metric("Best Q (simulated)", f"{sim_best_q} {item}",
             delta=f"{sim_best_q - Q:+d} vs your Q", delta_color="off")
-col3.metric("Critical fractile Q", f"{best_q:.1f} trees")
+col3.metric("Critical fractile Q", f"{best_q:.1f} {item}")
 col4.metric("Chance of running out", f"{stats['stockout_prob']:.1%}")
 
 tab1, tab2, tab3 = st.tabs(["Optimal order", "Risk at your Q", "How it works"])
 
 # ---- tab 1: optimal order ----
 with tab1:
-    st.write(f"Best Q from the simulation is **{sim_best_q}** trees, with expected profit "
+    st.write(f"Best Q from the simulation is **{sim_best_q}** {item}, with expected profit "
              f"**${sim_best_profit:,.2f}** (95% CI: ${curve_low[best_index]:,.2f} to "
              f"${curve_high[best_index]:,.2f}). The critical fractile formula says "
              f"**{best_q:.1f}**. You picked **{Q}**.")
@@ -110,7 +131,7 @@ with tab1:
                     annotation_text="Critical fractile Q")
     q_fig.add_vline(x=Q, line_color="gray", line_dash="dot", annotation_text="Your Q",
                     annotation_position="bottom right")
-    q_fig.update_layout(xaxis_title="Trees ordered (Q)", yaxis_title="Expected profit")
+    q_fig.update_layout(xaxis_title=f"{item.capitalize()} ordered (Q)", yaxis_title="Expected profit")
     st.plotly_chart(q_fig, use_container_width=True)
 
 # ---- tab 2: risk at your Q ----
@@ -121,13 +142,13 @@ with tab2:
                "If you ran the simulation over and over, about 95% of intervals built this way would contain it.")
 
     s1, s2, s3, s4 = st.columns(4)
-    s1.metric("Avg leftover trees", f"{stats['avg_leftover']:.1f}")
+    s1.metric(f"Avg leftover {item}", f"{stats['avg_leftover']:.1f}")
     s2.metric("Fill rate", f"{stats['fill_rate']:.1%}", help="% of total demand we were able to sell to")
     s3.metric("5th percentile profit", f"${stats['profit_p5']:,.2f}", help="basically a bad year")
     s4.metric("95th percentile profit", f"${stats['profit_p95']:,.2f}", help="basically a great year")
 
     s5, s6, s7, _ = st.columns(4)
-    s5.metric("Avg trees sold", f"{stats['avg_sold']:.1f}")
+    s5.metric(f"Avg {item} sold", f"{stats['avg_sold']:.1f}")
     s6.metric("Avg missed sales", f"{stats['avg_lost_sales']:.1f}")
     s7.metric("Chance of losing money", f"{stats['prob_loss']:.1%}")
 
@@ -142,31 +163,31 @@ with tab2:
         fig.update_layout(yaxis_title="Count", height=350)
         st.plotly_chart(fig, use_container_width=True)
     with right:
-        st.subheader("Simulated tree demand")
-        demand_fig = px.histogram(x=demand, nbins=40, labels={"x": "Trees demanded"})
+        st.subheader("Simulated demand")
+        demand_fig = px.histogram(x=demand, nbins=40, labels={"x": f"{item.capitalize()} demanded"})
         demand_fig.add_vline(x=Q, line_color="red", line_dash="dash", annotation_text="Your Q")
         demand_fig.update_layout(yaxis_title="Count", height=350)
         st.plotly_chart(demand_fig, use_container_width=True)
 
 # ---- tab 3: how it works ----
 with tab3:
-    st.write("The lot has to order all its trees before the season without knowing how many people "
-             "will show up. Too few and you miss sales, too many and you're stuck selling leftovers "
-             "for mulch. This is the newsvendor problem.")
+    st.write(f"You have to decide how many {item} to get before you know how many people will want "
+             "one. Too few and you miss sales, too many and you're stuck selling leftovers cheap. "
+             "This is the newsvendor problem.")
 
     st.subheader("Profit formula")
     st.latex(r"\text{profit} = p \cdot \min(Q, D) + s \cdot \max(Q - D, 0) - c \cdot Q")
-    st.write("p = selling price, c = cost per tree, s = salvage value, Q = trees ordered, D = demand")
+    st.write(f"p = selling price, c = unit cost, s = salvage value, Q = {item} ordered, D = demand")
 
     st.subheader("Simulation")
     st.write(f"Draws {int(n_reps):,} random demand values from the distribution you picked (rounded to "
-             "whole trees, no negatives), calculates profit for each and averages them. For the best Q "
+             "whole numbers, no negatives), calculates profit for each and averages them. For the best Q "
              "it does this for a bunch of Qs using the same demand values each time (common random "
              "numbers) so the comparison between Qs is fair.")
 
     st.subheader("Critical fractile")
     st.latex(r"\frac{C_u}{C_u + C_o}, \quad C_u = p - c, \quad C_o = c - s")
-    st.write("Cu = profit lost on a missed sale, Co = money lost on a leftover tree. The best Q is "
+    st.write("Cu = profit lost on a missed sale, Co = money lost on each leftover. The best Q is "
              f"where P(demand <= Q) equals this. With your numbers it's {cf:.1%}, so Q is about {best_q:.1f}.")
 
     st.subheader("Confidence intervals")

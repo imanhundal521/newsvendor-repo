@@ -1,0 +1,7 @@
+[theme]
+# dark green + cream, felt a little festive without being over the top
+primaryColor = "#2e7d32"
+backgroundColor = "#fbfaf5"
+secondaryBackgroundColor = "#eef2e6"
+textColor = "#1f2a1f"
+font = "sans serif"
