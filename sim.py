@@ -9,13 +9,20 @@ from statistics import NormalDist
 # preset scenarios so you don't have to type everything in
 # prices are per unit, demand is per selling period (a day, a season, a show)
 SCENARIOS = {
+    # christmas tree numbers are based on real data (see sources in the How it works tab):
+    # price  - ~$84 for a real tree in 2025 (finder.com projection from NCTA survey data)
+    # cost   - USDA 2022 ag census: $553M of cut trees / 14.5M trees = ~$38 a tree at the farm,
+    #          growers said wholesale prices held steady for 2025 (Real Christmas Tree Board survey),
+    #          so ~$40 with a little shipping
+    # salvage - leftover trees mostly get given away or mulched, so $0
+    # demand - a lot in a decent spot sells somewhere around 500 to 1,000 trees a season
     "Christmas trees": {
         "title": "Christmas Tree Order Simulator",
         "subtitle": "How many trees should the lot order before the season starts? "
-                    "Anything left after Christmas gets sold cheap for mulch.",
+                    "Anything left after Christmas gets given away or mulched.",
         "item": "trees",
-        "cost": 35.0, "price": 80.0, "salvage": 5.0, "Q": 200,
-        "dist": "Normal", "params": {"mean": 200.0, "sd": 50.0},
+        "cost": 40.0, "price": 84.0, "salvage": 0.0, "Q": 750,
+        "dist": "Triangular", "params": {"low": 500.0, "mode": 750.0, "high": 1000.0},
     },
     "Bakery": {
         "title": "Bakery Order Simulator",
@@ -42,6 +49,37 @@ SCENARIOS = {
         "dist": "Triangular", "params": {"low": 50.0, "mode": 200.0, "high": 500.0},
     },
 }
+
+
+def check_inputs(price, cost, salvage, dist, params):
+    # returns a list of problems with the inputs (empty list = all good)
+    problems = []
+
+    if price <= cost:
+        problems.append("Selling price has to be more than unit cost, otherwise you lose money on every sale.")
+    if salvage >= cost:
+        problems.append("Salvage value has to be less than unit cost, otherwise you'd just order an infinite amount.")
+    if salvage > price:
+        problems.append("Salvage value shouldn't be more than the selling price.")
+
+    if dist == "Normal":
+        if params["mean"] <= 0:
+            problems.append("Mean demand has to be more than 0.")
+        if params["sd"] <= 0:
+            problems.append("Standard deviation has to be more than 0 (otherwise there's no randomness).")
+    elif dist == "Poisson":
+        if params["mean"] <= 0:
+            problems.append("Mean demand has to be more than 0.")
+    elif dist == "Uniform":
+        if params["high"] <= params["low"]:
+            problems.append("High needs to be bigger than Low.")
+    elif dist == "Triangular":
+        if params["high"] <= params["low"]:
+            problems.append("High needs to be bigger than Low.")
+        elif not (params["low"] <= params["mode"] <= params["high"]):
+            problems.append("For Triangular, the numbers need to go Low <= Mode <= High.")
+
+    return problems
 
 
 def sample_demand(dist, params, n, rng):
