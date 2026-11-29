@@ -107,7 +107,7 @@ col2.metric("Best Q (simulated)", f"{sim_best_q} {item}",
 col3.metric("Critical fractile Q", f"{best_q:.1f} {item}")
 col4.metric("Chance of running out", f"{stats['stockout_prob']:.1%}")
 
-tab1, tab2, tab3 = st.tabs(["Optimal order", "Risk at your Q", "How it works"])
+tab1, tab2, tab_game, tab3 = st.tabs(["Optimal order", "Risk at your Q", "Play a round", "How it works"])
 
 # ---- tab 1: optimal order ----
 with tab1:
@@ -168,6 +168,64 @@ with tab2:
         demand_fig.add_vline(x=Q, line_color="red", line_dash="dash", annotation_text="Your Q")
         demand_fig.update_layout(yaxis_title="Count", height=350)
         st.plotly_chart(demand_fig, use_container_width=True)
+
+# ---- game tab: play a round ----
+with tab_game:
+    days = 30
+    st.write(f"Guess how many {item} to order, then play {days} random days against the optimal Q. "
+             "Both of you get the exact same demand each day. "
+             "(no peeking at the Best Q card up top)")
+
+    guess = st.number_input("Your guess", min_value=0, value=int(Q), step=1, key=f"guess_{scenario}")
+
+    if "round_num" not in st.session_state:
+        st.session_state.round_num = 0
+
+    if st.button(f"Play {days} days"):
+        st.session_state.round_num += 1
+        # new random days every round, but still repeatable from the seed
+        game_rng = np.random.default_rng([int(seed), st.session_state.round_num])
+        game_demand, user_daily, best_daily = sim.play_round(
+            guess, sim_best_q, dist, params, price, cost, salvage, days, game_rng)
+        st.session_state.game = {"scenario": scenario, "guess": guess, "best": sim_best_q,
+                                 "demand": game_demand, "user": user_daily, "best_daily": best_daily}
+
+    game = st.session_state.get("game")
+    # only show the last round if it was played with the current scenario
+    if game and game["scenario"] == scenario:
+        user_total = game["user"].sum()
+        best_total = game["best_daily"].sum()
+        day_nums = np.arange(1, days + 1)
+
+        if game["guess"] == game["best"]:
+            st.success(f"You picked the optimal Q exactly! Both made ${user_total:,.2f}.")
+        elif user_total > best_total:
+            st.success(f"You win! You made ${user_total:,.2f} vs ${best_total:,.2f} for the optimal Q. "
+                       "Lucky days though, the optimal Q still wins on average.")
+        elif user_total == best_total:
+            st.info(f"Tie, both made ${user_total:,.2f}.")
+        else:
+            st.error(f"You lose. You made ${user_total:,.2f} vs ${best_total:,.2f} for the optimal Q "
+                     f"(${best_total - user_total:,.2f} short).")
+
+        g1, g2, g3 = st.columns(3)
+        g1.metric("Your total profit", f"${user_total:,.2f}")
+        g2.metric("Optimal Q total profit", f"${best_total:,.2f}")
+        g3.metric("Days you did better", f"{(game['user'] > game['best_daily']).sum()} of {days}")
+
+        game_fig = go.Figure()
+        game_fig.add_trace(go.Scatter(x=day_nums, y=np.cumsum(game["user"]), mode="lines+markers",
+                                      name=f"You (Q = {game['guess']})"))
+        game_fig.add_trace(go.Scatter(x=day_nums, y=np.cumsum(game["best_daily"]), mode="lines+markers",
+                                      name=f"Optimal (Q = {game['best']})"))
+        game_fig.update_layout(xaxis_title="Day", yaxis_title="Cumulative profit", height=400)
+        st.plotly_chart(game_fig, use_container_width=True)
+
+        with st.expander("Day by day"):
+            st.dataframe(pd.DataFrame({"day": day_nums, "demand": game["demand"],
+                                       "your profit": game["user"].round(2),
+                                       "optimal profit": game["best_daily"].round(2)}),
+                         hide_index=True)
 
 # ---- tab 3: how it works ----
 with tab3:

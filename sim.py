@@ -137,6 +137,15 @@ def ci_by_replications(dist, params, Q, price, cost, salvage, rep_counts, seed):
     return rows
 
 
+def play_round(guess_q, best_q, dist, params, price, cost, salvage, days, rng):
+    # simulate some random days and track running profit for the user's guess vs the best Q
+    # both use the same demand each day so it's a fair fight
+    demand = sample_demand(dist, params, days, rng)
+    user_daily = profit(guess_q, demand, price, cost, salvage)
+    best_daily = profit(best_q, demand, price, cost, salvage)
+    return demand, user_daily, best_daily
+
+
 def critical_fractile(price, cost, salvage):
     cu = price - cost    # underage cost - profit lost on each missed sale
     co = cost - salvage  # overage cost - money lost on each unsold unit
