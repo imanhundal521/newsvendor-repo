@@ -6,6 +6,44 @@ import numpy as np
 from statistics import NormalDist
 
 
+# preset scenarios so you don't have to type everything in
+# prices are per unit, demand is per selling period (a day, a season, a show)
+SCENARIOS = {
+    "Christmas trees": {
+        "title": "Christmas Tree Order Simulator",
+        "subtitle": "How many trees should the lot order before the season starts? "
+                    "Anything left after Christmas gets sold cheap for mulch.",
+        "item": "trees",
+        "cost": 35.0, "price": 80.0, "salvage": 5.0, "Q": 200,
+        "dist": "Normal", "params": {"mean": 200.0, "sd": 50.0},
+    },
+    "Bakery": {
+        "title": "Bakery Order Simulator",
+        "subtitle": "How many croissants should the bakery make each morning? "
+                    "Day-olds get sold at a big discount.",
+        "item": "croissants",
+        "cost": 1.0, "price": 3.5, "salvage": 0.25, "Q": 80,
+        "dist": "Poisson", "params": {"mean": 80.0},
+    },
+    "Newsstand": {
+        "title": "Newsstand Order Simulator",
+        "subtitle": "How many papers should the stand stock each day? "
+                    "Unsold papers go back for a few cents of credit.",
+        "item": "papers",
+        "cost": 1.0, "price": 2.5, "salvage": 0.1, "Q": 150,
+        "dist": "Normal", "params": {"mean": 150.0, "sd": 40.0},
+    },
+    "Concert merch": {
+        "title": "Concert Merch Order Simulator",
+        "subtitle": "How many t-shirts should the band bring to the show? "
+                    "Leftovers get dumped cheap on the website later.",
+        "item": "shirts",
+        "cost": 8.0, "price": 35.0, "salvage": 4.0, "Q": 250,
+        "dist": "Triangular", "params": {"low": 50.0, "mode": 200.0, "high": 500.0},
+    },
+}
+
+
 def sample_demand(dist, params, n, rng):
     # draw n random demand values from the chosen distribution
     if dist == "Normal":
@@ -97,6 +135,15 @@ def ci_by_replications(dist, params, Q, price, cost, salvage, rep_counts, seed):
         rows.append({"replications": n, "mean": mean, "low": low, "high": high,
                      "half_width": high - mean})
     return rows
+
+
+def play_round(guess_q, best_q, dist, params, price, cost, salvage, days, rng):
+    # simulate some random days and track running profit for the user's guess vs the best Q
+    # both use the same demand each day so it's a fair fight
+    demand = sample_demand(dist, params, days, rng)
+    user_daily = profit(guess_q, demand, price, cost, salvage)
+    best_daily = profit(best_q, demand, price, cost, salvage)
+    return demand, user_daily, best_daily
 
 
 def critical_fractile(price, cost, salvage):
