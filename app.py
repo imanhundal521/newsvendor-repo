@@ -64,21 +64,13 @@ n_reps = st.sidebar.number_input("Number of replications", min_value=100, value=
 seed = st.sidebar.number_input("Random seed", min_value=0, value=42, step=1)
 
 # ---- input checks ----
-if salvage >= cost:
-    st.warning("Salvage value has to be less than unit cost, otherwise you'd just order an infinite amount.")
+# show every problem at once so you can fix them all in one go
+problems = sim.check_inputs(price, cost, salvage, dist, params)
+if problems:
+    for p in problems:
+        st.error(p)
+    st.info("Fix the inputs in the sidebar and the results will show up.")
     st.stop()
-
-if dist == "Uniform" and high <= low:
-    st.warning("High needs to be bigger than Low.")
-    st.stop()
-
-if dist == "Triangular":
-    if not (low <= mode <= high):
-        st.warning("For Triangular, the numbers need to go Low <= Mode <= High.")
-        st.stop()
-    if low == high:
-        st.warning("Low and High can't be the same number.")
-        st.stop()
 
 # ---- run the simulation ----
 rng = np.random.default_rng(int(seed))
@@ -275,3 +267,17 @@ with tab3:
 
         st.dataframe(ci_table[["replications", "mean", "low", "high", "half_width"]].round(2),
                      hide_index=True)
+
+    st.subheader("Where the christmas tree numbers come from")
+    st.markdown(
+        "- Price (~$84): 2025 projection by finder.com from National Christmas Tree Association "
+        "survey data ([finder.com](https://www.finder.com/banking/cost-of-a-christmas-tree))\n"
+        "- Cost (~$40): USDA 2022 Census of Agriculture, $553M in cut tree sales over 14.5M trees "
+        "is about $38 a tree ([USDA ERS](https://www.ers.usda.gov/data-products/charts-of-note/110530)). "
+        "Most growers kept wholesale prices flat for 2025 "
+        "([Real Christmas Tree Board survey](https://www.prnewswire.com/news-releases/fourth-annual-survey-of-real-christmas-tree-growers-provides-a-market-outlook-with-steady-wholesale-prices-302559823.html)), "
+        "plus a bit for shipping\n"
+        "- Salvage ($0): leftover trees usually get given away or mulched\n"
+        "- Demand (500 to 1,000 trees, most likely 750): roughly what a lot in a decent spot sells in a "
+        "season, going off lot operator guides and local news. This one is the roughest guess, there's "
+        "no good public data on single lot sales")
