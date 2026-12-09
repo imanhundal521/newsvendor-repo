@@ -13,4 +13,11 @@ To run the tests:
 
 pytest
 
-app.py is the streamlit part, sim.py has the simulation code and tests/ has the tests.
+What's in here:
+
+- app.py: the streamlit app (sidebar inputs, charts, tabs, the game)
+- sim.py: all the simulation math, no streamlit stuff
+- tests/test_sim.py: pytest tests for sim.py
+- requirements.txt: python packages you need
+- .streamlit/config.toml: the green/cream color theme
+- .gitignore: keeps cache and junk files out of git
